@@ -17,8 +17,7 @@ from torch.optim import SGD
 from torchvision.transforms.functional import pad
 from torch_geometric.data import InMemoryDataset
 
-from sklearn.model_selection import train_test_split
-import random
+from video_split import split_by_video
 from torch_geometric.loader import DataLoader
 
 import torch.optim as optim
@@ -52,27 +51,19 @@ if __name__ == "__main__":
     # label_map = {'abdomen': 0, 'good': 1, 'yes': 2}
     classes, label_map = wlasl_dataloader.load_classes(config.config_file)
     # classes = ['abdomen', 'good', 'yes', 'disconnect', 'eye', 'government', 'interpreter', 'mature', 'ring', 'slave', 'sweet', 'twin']
-    sequence, labels = wlasl_dataloader.collect_graph_data(classes, graphs_path, config, label_map)
+    torch.manual_seed(int(config.seed))
+    sequences, labels, videos = wlasl_dataloader.collect_graph_data(
+        classes, graphs_path, config, label_map, include_video_ids=True
+    )
+    train_indices, val_indices = split_by_video(labels, videos, config.test_size, int(config.seed))
+    print("Source videos: {} train, {} validation".format(
+        len({videos[i] for i in train_indices}), len({videos[i] for i in val_indices})
+    ))
+    train_loader = DataLoader([sequences[i] for i in train_indices],
+                              batch_size=config.batch_size, shuffle=True)
+    validation_loader = DataLoader([sequences[i] for i in val_indices],
+                                   batch_size=config.batch_size, shuffle=False)
 
-    # Get random sequence for the data gathered
-    X_train = []
-    X_test = []
-    y_train = []
-    y_test = []
-    random_sequence = random.sample(range(len(sequence)), int(len(sequence)*.8))
-    for i in range(len(sequence)):
-        if i in random_sequence:
-            X_train.append(sequence[i])
-            y_train.append(labels[i])
-        else:
-            X_test.append(sequence[i])
-            y_test.append(labels[i])
-
-    # only first frames
-    # train_loader = DataLoader([x[10] for x in X_train], batch_size=32, shuffle=True) 
-    train_loader = DataLoader(X_train, batch_size=config.batch_size, shuffle=True) 
-    test_loader = DataLoader(X_test, batch_size=config.batch_size, shuffle=False)
-    
     # Create the model and forward pass.
     NUM_JOINTS = 56
     model = GCN_Graph(input_dim=3, 
@@ -131,4 +122,4 @@ if __name__ == "__main__":
 
         if (epoch+1) % config.freq == 0:
             print(f'Epoch {epoch+1}/{config.epochs}: Loss: {running_loss/total_runs}, Accuracy: {total_correct}/{total_runs} = {(total_correct*100)/total_runs:.2f}%, LR: {lr_scheduler.get_lr()[0]:.5f}')
-            validation(model, test_loader)
+            validation(model, validation_loader)
