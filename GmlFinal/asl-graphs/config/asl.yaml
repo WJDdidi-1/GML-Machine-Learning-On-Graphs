@@ -2,8 +2,8 @@ seed: 100
 height: 64
 width: 80
 pose_type: 'no_face' # no_pose, no_face, no_hands, only_hands
-path: '/Users/felixwjd/Desktop/GmlFinal/asl-graphs'
-config_file: '/Users/felixwjd/Desktop/GmlFinal/asl-graphs/config/classes_3.csv'
+path: '.'
+config_file: 'config/classes_3.csv'
 # config_file: '/scratch/tkg5kq/asl-graphs/config/small.csv'
 debug: False
 sample_num: 20

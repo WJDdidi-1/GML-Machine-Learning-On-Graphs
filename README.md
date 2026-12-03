@@ -10,6 +10,22 @@ Course project for *Machine Learning on Graphs* (UVA). The code is the artifact;
 accuracy numbers from the report are not reproduced here, and this README does
 not claim any.
 
+## Validation by source video
+
+The PyTorch graph training entry point (`graph_pred.py`) tags every sampled
+window with its source video ID. It uses a seeded, class-aware split so that
+all windows from a video stay together and each eligible class appears in both
+training and validation. A class with fewer than two source videos stops the
+run with a message. The reported fraction is approximate for small classes.
+
+From `GmlFinal/asl-graphs`, run `python -m unittest discover -s tests` to check
+the split without ML dependencies, or `python graph_pred.py` with the project
+dependencies and prepared WLASL graphs. Load only graph files you generated or
+trust. Relative paths in `config/asl.yaml` are interpreted from that working
+directory. This validation split is used during training. A separate test set
+and signer metadata would be needed to report final signer-independent results.
+The legacy TensorFlow and pose paths are outside this change.
+
 ## Pipeline
 
 ```
@@ -49,9 +65,7 @@ $ python test.py
 ```
 
 A CUDA GPU is required in practice: 500 epochs × 10 samples per clip is not a
-laptop workload. `config/asl.yaml` still holds absolute paths from the machine
-this ran on (`path:` and `config_file:` point at a Desktop folder) — edit those
-two lines before a run.
+laptop workload. `config/asl.yaml` uses paths relative to `GmlFinal/asl-graphs` by default. Update those paths if your data is elsewhere.
 
 ## What is and is not in here
 

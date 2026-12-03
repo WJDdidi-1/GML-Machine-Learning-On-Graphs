@@ -126,30 +126,36 @@ def nx_to_graph_tensor(G: nx.Graph) -> tfgnn.GraphTensor:
 #     print(graph_tensor)
 
 
-def collect_graph_data(classes, graphs_path, config, label_map):
-    sequences, labels = [], []
+def collect_graph_data(classes, graphs_path, config, label_map, include_video_ids=False):
+    sequences, labels, video_ids = [], [], []
+    rng = np.random.default_rng(int(config.seed))
     pose_lens = []
     for count, class_name in enumerate(classes):
         class_path = os.path.join(graphs_path, class_name)
     
-        video_name_list = os.listdir(class_path)
+        video_name_list = sorted(name for name in os.listdir(class_path)
+                                 if os.path.isdir(os.path.join(class_path, name)))
     
         for vid_cnt, video in enumerate(video_name_list):
             if (vid_cnt) > 7:
                 break
-            window = []
             video_path = os.path.join(class_path, video)
     
-            poses_list = os.listdir(video_path)
+            poses_list = sorted(
+                name for name in os.listdir(video_path)
+                if os.path.isfile(os.path.join(video_path, name)) and not name.startswith(".")
+            )
+            if not poses_list:
+                continue
     
     
             graphs = []
-            for pose_cnt, pose in enumerate(poses_list):
+            for pose in poses_list:
     
                 final_path = os.path.join(video_path, pose)
                 # load graph object from file
-                G = pickle.load(open(final_path, 'rb'))
-                nx_flag = False
+                with open(final_path, 'rb') as source_file:
+                    G = pickle.load(source_file)
                 x = torch.tensor([list(G.nodes()[node].get("pos")) for node in G.nodes()], dtype=torch.float)
 
                 edges = []
@@ -163,14 +169,11 @@ def collect_graph_data(classes, graphs_path, config, label_map):
                         source = source - 19
                         destination = destination - 19
                     edges.append((source, destination))
-                edge_index=torch.tensor(list(edges))
+                edge_index = torch.tensor(edges, dtype=torch.long).reshape(-1, 2)
 
                 # import pdb; pdb.set_trace()
                 data = Data(x=x, edge_index=edge_index.t().contiguous(), y=count)
-                if nx_flag:
-                    graphs.append(nx_to_graph_tensor(G))
-                else:
-                    graphs.append(data)
+                graphs.append(data)
     
             window = graphs #= np.array(graphs) #[networkx.to_numpy_array(g).astype(np.float32) for g in graphs])
             # else:
@@ -181,17 +184,17 @@ def collect_graph_data(classes, graphs_path, config, label_map):
             for _ in range(config.samples_per_video):
                 # print(pose_cnt, np.array(window).shape)
                 # random_sequence = sorted(random.sample(range(pose_cnt+1), 20))
-                random_sequence = sorted(np.random.choice(range(pose_cnt+1), size=20, replace=True))
+                random_sequence = sorted(rng.choice(len(window), size=int(config.sample_num), replace=True))
                 
                 # print(random_sequence)
                 new_window = [window[rs] for rs in random_sequence]
                 sequences.append(new_window)
                 labels.append(label_map[class_name])
+                video_ids.append(video)
 
-    if nx_flag:
-        return sequences, labels, graphs[-1].spec
-    else:
-        return sequences, labels
+    if include_video_ids:
+        return sequences, labels, video_ids
+    return sequences, labels
         
 def load_classes(file_name):
     classes = []
